@@ -14,6 +14,176 @@
             document.getElementById('header-placeholder').innerHTML = data;
         });
     </script>
+    <style>
+        
+/* =========================================
+   TERRAIN GENERATOR
+========================================= */
+
+/* Page heading */
+h1 {
+    color: #ffffff;
+    margin-bottom: 15px;
+}
+
+/* Generator controls */
+#seedInput,
+#width,
+#height,
+#depth,
+#preset,
+select {
+    background-color: #1a1a1a;
+    color: #e0e0e0;
+    border: 1px solid #444;
+    padding: 6px 9px;
+    font-family: Arial, sans-serif;
+    font-size: 14px;
+    border-radius: 2px;
+}
+
+#seedInput:focus,
+#width:focus,
+#height:focus,
+#depth:focus,
+#preset:focus,
+select:focus {
+    outline: none;
+    border-color: DeepSkyBlue;
+}
+
+/* Number input sizing */
+#seedInput {
+    width: 170px;
+}
+
+#width,
+#height,
+#depth {
+    width: 170px;
+}
+
+/* Checkbox styling */
+input[type="checkbox"] {
+    accent-color: DeepSkyBlue;
+    cursor: pointer;
+    width: 14px;
+    height: 14px;
+    vertical-align: middle;
+}
+
+label {
+    color: #d0d0d0;
+    font-size: 14px;
+}
+
+/* Buttons */
+button,
+.btn {
+    background-color: DeepSkyBlue;
+    color: #ffffff;
+    border: 1px solid #168ac0;
+    padding: 8px 12px;
+    margin: 5px 3px 5px 0;
+    font-family: Arial, sans-serif;
+    font-size: 14px;
+    border-radius: 2px;
+    cursor: pointer;
+    transition: background-color 0.15s;
+}
+
+button:hover,
+.btn:hover {
+    background-color: #159bdc;
+}
+
+button:active,
+.btn:active {
+    background-color: #087db8;
+}
+
+/* Output textarea */
+#saveStringOutput,
+#output {
+    display: block;
+    width: min(100%, 700px);
+    min-height: 160px;
+    padding: 12px;
+    margin-top: 8px;
+
+    background-color: #1a1a1a !important;
+    color: #e0e0e0 !important;
+
+    border: 1px solid #444 !important;
+    border-radius: 2px;
+
+    font-family: Consolas, monospace;
+    font-size: 12px;
+    line-height: 1.5;
+
+    resize: vertical;
+    box-sizing: border-box;
+}
+
+#saveStringOutput:focus {
+    outline: none;
+    border-color: DeepSkyBlue !important;
+}
+
+/* Preset selector */
+#preset {
+    min-width: 160px;
+    cursor: pointer;
+}
+
+/* Generator spacing */
+#seedInput,
+#width,
+#height,
+#depth {
+    margin-bottom: 5px;
+}
+
+/* Horizontal separators */
+.generator-divider {
+    border: none;
+    border-top: 1px solid #333;
+    margin: 15px 0;
+}
+
+/* Optional generator panel */
+.generator-panel {
+    background-color: #181818;
+    border: 1px solid #333;
+    padding: 18px;
+    margin-top: 15px;
+    max-width: 750px;
+}
+
+/* Output heading */
+.output-label {
+    display: block;
+    margin-top: 15px;
+    margin-bottom: 5px;
+    color: #bbbbbb;
+    font-size: 14px;
+}
+
+/* Responsive adjustments */
+@media (max-width: 600px) {
+    #seedInput,
+    #width,
+    #height,
+    #depth {
+        max-width: 100%;
+    }
+
+    #saveStringOutput {
+        width: 100%;
+    }
+}
+
+    </style>
 <h1>Build Logic Terrain Generator 5.1</h1>
 <div class="row">
     <label>Preset Defaults:</label>
