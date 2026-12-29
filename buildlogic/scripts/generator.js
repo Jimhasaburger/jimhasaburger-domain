@@ -1,74 +1,123 @@
 
-/* ============================================
-   BUILD LOGIC TERRAIN GENERATOR
-   Minecraft-style procedural terrain
-   Roblox block save-string compatible
-============================================ */
+/* =========================================================
+   GENERATOR.JS
+   Minecraft-style procedural terrain generator
+   Roblox block save-string format
+========================================================= */
 
-let currentSaveString = "";
+// =========================================================
+// SEEDED RANDOM
+// =========================================================
 
-// --------------------------------------------
+let randomSeed = 0;
+
+function setSeed(seed) {
+    randomSeed = seed >>> 0;
+}
+
+function random() {
+    const x = Math.sin(randomSeed++) * 10000;
+    return x - Math.floor(x);
+}
+
+function hash2D(x, z) {
+    let h = Math.imul(x | 0, 374761393);
+    h = (h + Math.imul(z | 0, 668265263)) | 0;
+    h = (h + Math.imul(randomSeed | 0, 1103515245)) | 0;
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+function hash3D(x, y, z) {
+    let h = Math.imul(x | 0, 374761393);
+    h ^= Math.imul(y | 0, 668265263);
+    h ^= Math.imul(z | 0, 1442695041);
+    h ^= randomSeed;
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+// =========================================================
 // MATERIALS
-// Roblox material identifiers
-// --------------------------------------------
+// These are Roblox material codes, not array indexes.
+// =========================================================
 
-const MATERIAL = {
+const MATERIALS = {
     grass: "5",
-    dirt: "d",       // Concrete
-    stone: "e",      // Cobblestone
+    dirt: "d",
+    stone: "e",
     wood: "8",
     leaves: "5",
-    water: "2",      // Glass, hollow block
-    snow: "7",       // Sand
-    ore: "b"         // Metal
+    water: "2",
+    snow: "7",
+    coal: "b",
+    iron: "b",
+    gold: "b",
+    diamond: "b",
+    redstone: "b"
 };
 
-// --------------------------------------------
+// =========================================================
 // COLORS
-// --------------------------------------------
+// =========================================================
 
 const COLORS = {
-    grass: [80, 175, 65],
-    darkGrass: [55, 135, 45],
-    dirt: [115, 77, 48],
-    stone: [115, 115, 115],
-    mountainStone: [135, 135, 135],
-    snow: [235, 240, 245],
-    wood: [110, 75, 43],
-    leaves: [45, 130, 45],
+    grass: [65, 160, 55],
+    darkGrass: [45, 125, 45],
+    dirt: [110, 75, 45],
+    stone: [125, 125, 125],
+    mountainStone: [145, 145, 145],
+    snow: [245, 245, 250],
+    wood: [115, 75, 40],
+    leaves: [40, 125, 45],
     water: [35, 115, 220],
 
     coal: [35, 35, 35],
-    iron: [190, 160, 135],
-    gold: [240, 190, 45],
+    iron: [190, 155, 125],
+    gold: [245, 190, 40],
     diamond: [50, 220, 220],
-    redstone: [190, 35, 35],
+    redstone: [190, 30, 30],
 
+    bedrock: [45, 45, 45],
     default: [255, 255, 255]
 };
 
-// --------------------------------------------
-// CONFIGURATION
-// --------------------------------------------
+// =========================================================
+// GENERATION SETTINGS
+// =========================================================
 
 const CONFIG = {
-    seaLevel: 0.25,
-
     terrain: {
-        base: 0.29,
-        amplitude: 0.22,
+        baseHeight: 0.20,
+        amplitude: 0.13,
         scale: 0.018,
-
-        mountainScale: 0.009,
-        mountainStrength: 0.24
+        mountainScale: 0.008,
+        mountainStrength: 0.35,
+        detailScale: 0.07
     },
 
-    dirtDepth: 4,
+    water: {
+        baseLevel: 0.22,
+        variation: 3
+    },
 
     mountains: {
-        stoneHeight: 0.43,
-        snowHeight: 0.57,
-        steepness: 4
+        stoneHeight: 0.48,
+        snowHeight: 0.65
+    },
+
+    caves: {
+        scale: 0.045,
+        threshold: 0.64,
+        tunnelScale: 0.025,
+        tunnelThreshold: 0.58,
+        minDepth: 4
+    },
+
+    entrances: {
+        spacing: 24,
+        radius: 3,
+        length: 14
     },
 
     trees: {
@@ -77,154 +126,90 @@ const CONFIG = {
         maxHeight: 6
     },
 
-    caves: {
-        scale: 0.045,
-        threshold: 0.66,
-        minDepth: 4,
-        maxDepth: 0.78
-    },
-
-    entrances: {
-        spacing: 23,
-        radius: 3,
-        length: 13
-    },
-
-    water: {
-        variation: 3
-    },
-
     ores: [
         {
             name: "coal",
-            color: COLORS.coal,
-            minY: 3,
-            maxDepth: 0.75,
             chance: 0.035,
-            size: [3, 9]
+            minDepth: 0.15,
+            maxDepth: 0.85,
+            size: [3, 8],
+            color: COLORS.coal
         },
         {
             name: "iron",
-            color: COLORS.iron,
-            minY: 3,
-            maxDepth: 0.55,
-            chance: 0.019,
-            size: [2, 6]
+            chance: 0.020,
+            minDepth: 0.10,
+            maxDepth: 0.65,
+            size: [2, 6],
+            color: COLORS.iron
         },
         {
             name: "gold",
-            color: COLORS.gold,
-            minY: 2,
-            maxDepth: 0.32,
-            chance: 0.008,
-            size: [2, 5]
-        },
-        {
-            name: "diamond",
-            color: COLORS.diamond,
-            minY: 1,
-            maxDepth: 0.17,
-            chance: 0.003,
-            size: [1, 4]
+            chance: 0.009,
+            minDepth: 0.05,
+            maxDepth: 0.35,
+            size: [2, 5],
+            color: COLORS.gold
         },
         {
             name: "redstone",
-            color: COLORS.redstone,
-            minY: 2,
-            maxDepth: 0.25,
             chance: 0.012,
-            size: [2, 6]
+            minDepth: 0.05,
+            maxDepth: 0.30,
+            size: [2, 6],
+            color: COLORS.redstone
+        },
+        {
+            name: "diamond",
+            chance: 0.003,
+            minDepth: 0.02,
+            maxDepth: 0.16,
+            size: [1, 4],
+            color: COLORS.diamond
         }
     ]
 };
 
-// --------------------------------------------
-// SEEDED RANDOM
-// --------------------------------------------
+// =========================================================
+// NOISE
+// =========================================================
 
-let worldSeed = 0;
-
-function setSeed(seed) {
-    worldSeed = seed >>> 0;
+function fade(t) {
+    return t * t * t * (t * (t * 6 - 15) + 10);
 }
 
-function hash2D(x, z) {
-    let h = Math.imul(x | 0, 374761393);
-    h = (h + Math.imul(z | 0, 668265263)) | 0;
-    h = (h + Math.imul(worldSeed | 0, 1103515245)) | 0;
-
-    h = Math.imul(h ^ (h >>> 13), 1274126177);
-    h ^= h >>> 16;
-
-    return (h >>> 0) / 4294967296;
+function lerp(a, b, t) {
+    return a + (b - a) * t;
 }
 
-function hash3D(x, y, z) {
-    let h = Math.imul(x | 0, 374761393);
-    h ^= Math.imul(y | 0, 668265263);
-    h ^= Math.imul(z | 0, 1442695041);
-    h ^= worldSeed;
-
-    h = Math.imul(h ^ (h >>> 13), 1274126177);
-    h ^= h >>> 16;
-
-    return (h >>> 0) / 4294967296;
-}
-
-function randomAt(x, y, z) {
-    return hash3D(x, y, z);
-}
-
-function smooth(t) {
-    return t * t * (3 - 2 * t);
-}
-
-// --------------------------------------------
-// 2D VALUE NOISE
-// --------------------------------------------
-
-function noise2D(x, z) {
+function valueNoise2D(x, z) {
     const ix = Math.floor(x);
     const iz = Math.floor(z);
 
-    const fx = smooth(x - ix);
-    const fz = smooth(z - iz);
+    const fx = fade(x - ix);
+    const fz = fade(z - iz);
 
     const a = hash2D(ix, iz);
     const b = hash2D(ix + 1, iz);
     const c = hash2D(ix, iz + 1);
     const d = hash2D(ix + 1, iz + 1);
 
-    const ab = a + (b - a) * fx;
-    const cd = c + (d - c) * fx;
-
-    return ab + (cd - ab) * fz;
+    return lerp(
+        lerp(a, b, fx),
+        lerp(c, d, fx),
+        fz
+    );
 }
 
-// --------------------------------------------
-// 3D VALUE NOISE
-// --------------------------------------------
-
-function noise3D(x, y, z) {
+function valueNoise3D(x, y, z) {
     const ix = Math.floor(x);
     const iy = Math.floor(y);
     const iz = Math.floor(z);
 
-    const fx = smooth(x - ix);
-    const fy = smooth(y - iy);
-    const fz = smooth(z - iz);
+    const fx = fade(x - ix);
+    const fy = fade(y - iy);
+    const fz = fade(z - iz);
 
-    const a = noise2D(ix, iz);
-    const b = noise2D(ix + 1, iz);
-    const c = noise2D(ix, iz + 1);
-    const d = noise2D(ix + 1, iz + 1);
-
-    const e = noise2D(ix, iz);
-    const f = noise2D(ix + 1, iz);
-    const g = noise2D(ix, iz + 1);
-    const h = noise2D(ix + 1, iz + 1);
-
-    // Independent vertical variation.
     const n000 = hash3D(ix, iy, iz);
     const n100 = hash3D(ix + 1, iy, iz);
     const n010 = hash3D(ix, iy + 1, iz);
@@ -235,20 +220,17 @@ function noise3D(x, y, z) {
     const n011 = hash3D(ix, iy + 1, iz + 1);
     const n111 = hash3D(ix + 1, iy + 1, iz + 1);
 
-    const x00 = n000 + (n100 - n000) * fx;
-    const x10 = n010 + (n110 - n010) * fx;
-    const x01 = n001 + (n101 - n001) * fx;
-    const x11 = n011 + (n111 - n011) * fx;
+    const x00 = lerp(n000, n100, fx);
+    const x10 = lerp(n010, n110, fx);
+    const x01 = lerp(n001, n101, fx);
+    const x11 = lerp(n011, n111, fx);
 
-    const y0 = x00 + (x10 - x00) * fy;
-    const y1 = x01 + (x11 - x01) * fy;
-
-    return y0 + (y1 - y0) * fz;
+    return lerp(
+        lerp(x00, x10, fy),
+        lerp(x01, x11, fy),
+        fz
+    );
 }
-
-// --------------------------------------------
-// FRACTAL BROWNIAN MOTION
-// --------------------------------------------
 
 function fbm2D(x, z, octaves = 4) {
     let value = 0;
@@ -257,7 +239,10 @@ function fbm2D(x, z, octaves = 4) {
     let total = 0;
 
     for (let i = 0; i < octaves; i++) {
-        value += noise2D(x * frequency, z * frequency) * amplitude;
+        value += valueNoise2D(
+            x * frequency,
+            z * frequency
+        ) * amplitude;
 
         total += amplitude;
         amplitude *= 0.5;
@@ -276,21 +261,24 @@ function getHeight(x, z, h) {
         5
     );
 
-    const mountains = fbm2D(
+    const mountain = fbm2D(
         x * t.mountainScale,
         z * t.mountainScale,
         4
     );
 
-    const ridge = 1 - Math.abs(mountains * 2 - 1);
+    const ridge = 1 - Math.abs(mountain * 2 - 1);
+
+    const detail = valueNoise2D(
+        x * t.detailScale,
+        z * t.detailScale
+    );
 
     let height =
-        h * t.base +
+        h * t.baseHeight +
         (broad - 0.5) * h * t.amplitude +
-        Math.pow(ridge, 2) * h * t.mountainStrength;
-
-    // Smaller surface details.
-    height += (noise2D(x * 0.075, z * 0.075) - 0.5) * 3;
+        Math.pow(ridge, 2) * h * t.mountainStrength +
+        (detail - 0.5) * 3;
 
     return Math.max(
         4,
@@ -298,13 +286,11 @@ function getHeight(x, z, h) {
     );
 }
 
-// --------------------------------------------
-// BLOCK STORAGE
-// --------------------------------------------
+// =========================================================
+// BLOCK HELPERS
+// =========================================================
 
-function blockKey(x, y, z) {
-    return `${x},${y},${z}`;
-}
+const key = (x, y, z) => `${x},${y},${z}`;
 
 function makeBlock(x, y, z, color, material, extra = {}) {
     return {
@@ -314,149 +300,569 @@ function makeBlock(x, y, z, color, material, extra = {}) {
         material,
         isTree: false,
         isOre: false,
+        isWater: false,
         ...extra
     };
 }
 
 function addBlock(map, block) {
-    map.set(
-        blockKey(block.x, block.y, block.z),
-        block
+    map.set(key(block.x, block.y, block.z), block);
+}
+
+function getBlock(map, x, y, z) {
+    return map.get(key(x, y, z));
+}
+
+// =========================================================
+// TERRAIN OCCUPANCY
+//
+// Uint8Array stores the complete terrain before any
+// hollowing is performed. This is the important fix.
+// =========================================================
+
+function createSolid(w, h, d) {
+    return Array.from(
+        { length: w },
+        () => new Uint8Array(h * d)
     );
 }
 
-function removeBlock(map, x, y, z) {
-    map.delete(blockKey(x, y, z));
+function solidIndex(y, z, d) {
+    return y * d + z;
 }
 
-// --------------------------------------------
-// TERRAIN GENERATION
-// --------------------------------------------
+function isSolid(solid, x, y, z, w, h, d) {
+    if (
+        x < 0 || y < 0 || z < 0 ||
+        x >= w || y >= h || z >= d
+    ) return false;
 
-function generateBaseTerrain(w, h, d, map, heights) {
-    const seaLevel = Math.floor(h * CONFIG.seaLevel);
+    return solid[x][solidIndex(y, z, d)] === 1;
+}
+
+function setSolid(solid, x, y, z, d, value) {
+    solid[x][solidIndex(y, z, d)] = value ? 1 : 0;
+}
+
+// A block is exposed if at least one of its six
+// neighbours is empty or outside the world.
+
+function isExposed(x, y, z, solid, w, h, d) {
+    return (
+        !isSolid(solid, x + 1, y, z, w, h, d) ||
+        !isSolid(solid, x - 1, y, z, w, h, d) ||
+        !isSolid(solid, x, y + 1, z, w, h, d) ||
+        !isSolid(solid, x, y - 1, z, w, h, d) ||
+        !isSolid(solid, x, y, z + 1, w, h, d) ||
+        !isSolid(solid, x, y, z - 1, w, h, d)
+    );
+}
+
+// =========================================================
+// RIVERS AND HEIGHT DATA
+// =========================================================
+
+function generateHeightData(w, h, d) {
+    const heights = Array.from(
+        { length: w },
+        () => new Int16Array(d)
+    );
+
+    const rivers = Array.from(
+        { length: w },
+        () => new Uint8Array(d)
+    );
+
+    const riverLevels = Array.from(
+        { length: w },
+        () => new Int16Array(d)
+    );
 
     for (let x = 0; x < w; x++) {
         for (let z = 0; z < d; z++) {
 
-            let top = getHeight(x, z, h);
+            let height = getHeight(x, z, h);
 
-            const index = x * d + z;
-            heights[index] = top;
-
-            // River noise.
             const riverNoise = Math.abs(
-                fbm2D(x * 0.012 + 100, z * 0.012 + 100, 3) -
-                0.5
+                fbm2D(
+                    x * 0.014 + 100,
+                    z * 0.014 + 100,
+                    3
+                ) - 0.5
             );
 
             const isRiver = riverNoise < 0.025;
 
             if (isRiver) {
-                top = Math.min(top, seaLevel - 2);
-            }
-
-            // Steep slopes are exposed stone.
-            let steep = false;
-
-            for (const [dx, dz] of [
-                [1, 0], [-1, 0], [0, 1], [0, -1]
-            ]) {
-                const nx = x + dx;
-                const nz = z + dz;
-
-                if (nx < 0 || nz < 0 || nx >= w || nz >= d) continue;
-
-                const neighbor = getHeight(nx, nz, h);
-
-                if (Math.abs(neighbor - top) >= CONFIG.mountains.steepness) {
-                    steep = true;
-                    break;
-                }
-            }
-
-            const mountain = top / h;
-
-            let surfaceColor;
-            let surfaceMaterial;
-
-            if (mountain >= CONFIG.mountains.snowHeight) {
-                surfaceColor = COLORS.snow;
-                surfaceMaterial = MATERIAL.snow;
-            } else if (
-                mountain >= CONFIG.mountains.stoneHeight ||
-                steep
-            ) {
-                surfaceColor = COLORS.mountainStone;
-                surfaceMaterial = MATERIAL.stone;
-            } else if (isRiver) {
-                surfaceColor = COLORS.dirt;
-                surfaceMaterial = MATERIAL.dirt;
-            } else {
-                surfaceColor = COLORS.grass;
-                surfaceMaterial = MATERIAL.grass;
-            }
-
-            // Underground layers.
-            for (let y = 0; y <= top; y++) {
-
-                let color = COLORS.stone;
-                let material = MATERIAL.stone;
-
-                const depth = top - y;
-
-                if (depth === 0) {
-                    color = surfaceColor;
-                    material = surfaceMaterial;
-                } else if (depth <= CONFIG.dirtDepth) {
-
-                    if (surfaceMaterial === MATERIAL.snow) {
-                        color = COLORS.stone;
-                        material = MATERIAL.stone;
-                    } else if (surfaceMaterial === MATERIAL.stone) {
-                        color = COLORS.stone;
-                        material = MATERIAL.stone;
-                    } else {
-                        color = COLORS.dirt;
-                        material = MATERIAL.dirt;
-                    }
-                }
-
-                // Bedrock-like bottom layer.
-                if (y === 0) {
-                    color = [55, 55, 55];
-                    material = MATERIAL.stone;
-                }
-
-                addBlock(map, makeBlock(
-                    x, y, z, color, material
-                ));
-            }
-
-            // Variable-height water.
-            // Rivers follow terrain rather than using one
-            // identical water height everywhere.
-            const waterVariation = Math.floor(
-                (fbm2D(x * 0.025 + 300, z * 0.025 + 300, 3) - 0.5) *
-                CONFIG.water.variation
-            );
-
-            let waterTop = seaLevel + waterVariation;
-
-            if (isRiver) {
-                waterTop = Math.min(
-                    seaLevel + waterVariation,
-                    top + 3
+                height = Math.min(
+                    height,
+                    Math.floor(h * 0.17)
                 );
             }
 
+            const waterNoise = fbm2D(
+                x * 0.025 + 300,
+                z * 0.025 + 300,
+                3
+            );
+
+            const waterLevel =
+                Math.floor(h * CONFIG.water.baseLevel) +
+                Math.floor(
+                    (waterNoise - 0.5) *
+                    CONFIG.water.variation
+                );
+
+            heights[x][z] = height;
+            rivers[x][z] = isRiver ? 1 : 0;
+
+            riverLevels[x][z] = isRiver
+                ? Math.min(waterLevel, height + 3)
+                : waterLevel;
+        }
+    }
+
+    return { heights, rivers, riverLevels };
+}
+
+// =========================================================
+// GENERATE SOLID TERRAIN
+// =========================================================
+
+function generateSolidTerrain(w, h, d, solid, data) {
+    const { heights } = data;
+
+    for (let x = 0; x < w; x++) {
+        for (let z = 0; z < d; z++) {
+
+            const top = heights[x][z];
+
+            for (let y = 0; y <= top; y++) {
+                setSolid(solid, x, y, z, d, true);
+            }
+        }
+    }
+}
+
+// =========================================================
+// CAVE GENERATION
+// =========================================================
+
+function carveCaves(w, h, d, solid, heights) {
+    const cfg = CONFIG.caves;
+
+    for (let x = 1; x < w - 1; x++) {
+        for (let z = 1; z < d - 1; z++) {
+
+            const surface = heights[x][z];
+
+            for (
+                let y = cfg.minDepth;
+                y < surface - 2;
+                y++
+            ) {
+                const n = valueNoise3D(
+                    x * cfg.scale,
+                    y * cfg.scale,
+                    z * cfg.scale
+                );
+
+                const tunnel = valueNoise3D(
+                    x * cfg.tunnelScale + 100,
+                    y * cfg.tunnelScale * 0.7,
+                    z * cfg.tunnelScale + 100
+                );
+
+                if (
+                    n > cfg.threshold &&
+                    tunnel > cfg.tunnelThreshold
+                ) {
+                    setSolid(solid, x, y, z, d, false);
+                }
+            }
+        }
+    }
+}
+
+// =========================================================
+// CAVE ENTRANCES ON WORLD EDGES
+// =========================================================
+
+function carveEntrance(
+    solid, w, h, d,
+    side, position, entranceSeed,
+    heights
+) {
+    const cfg = CONFIG.entrances;
+
+    let x, z, dx, dz;
+
+    if (side === 0) {
+        x = 0;
+        z = position;
+        dx = 1;
+        dz = 0;
+    } else if (side === 1) {
+        x = w - 1;
+        z = position;
+        dx = -1;
+        dz = 0;
+    } else if (side === 2) {
+        x = position;
+        z = 0;
+        dx = 0;
+        dz = 1;
+    } else {
+        x = position;
+        z = d - 1;
+        dx = 0;
+        dz = -1;
+    }
+
+    const surface = heights[x][z];
+
+    const centerY = Math.max(
+        5,
+        Math.min(
+            surface - 3,
+            Math.floor(surface * 0.55) +
+            Math.floor(hash2D(position + entranceSeed, side) * 4)
+        )
+    );
+
+    for (let step = 0; step < cfg.length; step++) {
+        const cx = x + dx * step;
+        const cz = z + dz * step;
+
+        const cy = centerY +
+            Math.floor(Math.sin(step * 0.35) * 1.5);
+
+        const radius = cfg.radius +
+            Math.sin(step * 0.3) * 0.5;
+
+        for (
+            let ox = -Math.ceil(radius);
+            ox <= Math.ceil(radius);
+            ox++
+        ) {
+            for (
+                let oy = -Math.ceil(radius);
+                oy <= Math.ceil(radius);
+                oy++
+            ) {
+                for (
+                    let oz = -Math.ceil(radius);
+                    oz <= Math.ceil(radius);
+                    oz++
+                ) {
+                    const nx = cx + ox;
+                    const ny = cy + oy;
+                    const nz = cz + oz;
+
+                    if (
+                        nx < 0 || ny < 1 || nz < 0 ||
+                        nx >= w || ny >= h || nz >= d
+                    ) continue;
+
+                    if (
+                        ox * ox + oy * oy + oz * oz <=
+                        radius * radius
+                    ) {
+                        setSolid(
+                            solid, nx, ny, nz, d, false
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+function generateCaveEntrances(
+    w, h, d, solid, heights
+) {
+    const spacing = CONFIG.entrances.spacing;
+
+    for (let side = 0; side < 4; side++) {
+        const length = side < 2 ? d : w;
+
+        for (
+            let position = spacing;
+            position < length - spacing;
+            position += spacing
+        ) {
+            if (
+                hash2D(position + 51, side * 71 + 13) > 0.72
+            ) continue;
+
+            carveEntrance(
+                solid,
+                w, h, d,
+                side,
+                position,
+                side * 137 + position,
+                heights
+            );
+        }
+    }
+}
+
+// =========================================================
+// ORES
+// =========================================================
+
+function generateOres(w, h, d, solid, heights, oreMap) {
+    for (const ore of CONFIG.ores) {
+
+        for (let x = 1; x < w - 1; x++) {
+            for (let z = 1; z < d - 1; z++) {
+
+                const surface = heights[x][z];
+
+                if (
+                    hash2D(
+                        x * 13 + 31,
+                        z * 17 + ore.minDepth * 100
+                    ) > ore.chance
+                ) continue;
+
+                const minY = Math.max(
+                    1,
+                    Math.floor(surface * ore.minDepth)
+                );
+
+                const maxY = Math.min(
+                    surface - 4,
+                    Math.floor(surface * ore.maxDepth)
+                );
+
+                if (maxY <= minY) continue;
+
+                let vx = x;
+                let vy = minY + Math.floor(
+                    hash2D(x * 7 + 31, z * 11 + 53) *
+                    (maxY - minY + 1)
+                );
+                let vz = z;
+
+                const size = ore.size[0] + Math.floor(
+                    hash2D(x * 19, z * 23) *
+                    (ore.size[1] - ore.size[0] + 1)
+                );
+
+                for (let i = 0; i < size; i++) {
+
+                    if (
+                        vx > 0 && vx < w - 1 &&
+                        vy > 0 && vy < h - 1 &&
+                        vz > 0 && vz < d - 1 &&
+                        isSolid(solid, vx, vy, vz, w, h, d)
+                    ) {
+                        oreMap.set(
+                            key(vx, vy, vz),
+                            ore
+                        );
+                    }
+
+                    const direction = Math.floor(
+                        hash3D(vx + i, vy * 3, vz - i) * 6
+                    );
+
+                    if (direction === 0) vx++;
+                    if (direction === 1) vx--;
+                    if (direction === 2) vy++;
+                    if (direction === 3) vy--;
+                    if (direction === 4) vz++;
+                    if (direction === 5) vz--;
+
+                    vx = Math.max(1, Math.min(w - 2, vx));
+                    vy = Math.max(minY, Math.min(maxY, vy));
+                    vz = Math.max(1, Math.min(d - 2, vz));
+                }
+            }
+        }
+    }
+}
+
+// =========================================================
+// TERRAIN MATERIALS
+// =========================================================
+
+function getSurfaceType(x, z, data, h) {
+    const top = data.heights[x][z];
+
+    const mountainHeight = top / h;
+
+    // Check nearby heights for steep cliffs.
+    let steep = false;
+
+    for (const [dx, dz] of [
+        [1, 0], [-1, 0], [0, 1], [0, -1]
+    ]) {
+        const nx = x + dx;
+        const nz = z + dz;
+
+        if (
+            nx < 0 || nz < 0 ||
+            nx >= data.heights.length ||
+            nz >= data.heights[0].length
+        ) continue;
+
+        if (
+            Math.abs(
+                data.heights[nx][nz] - top
+            ) >= 4
+        ) {
+            steep = true;
+            break;
+        }
+    }
+
+    if (
+        mountainHeight >= CONFIG.mountains.snowHeight
+    ) {
+        return {
+            color: COLORS.snow,
+            material: MATERIALS.snow
+        };
+    }
+
+    if (
+        mountainHeight >= CONFIG.mountains.stoneHeight ||
+        steep
+    ) {
+        return {
+            color: COLORS.mountainStone,
+            material: MATERIALS.stone
+        };
+    }
+
+    if (data.rivers[x][z]) {
+        return {
+            color: COLORS.dirt,
+            material: MATERIALS.dirt
+        };
+    }
+
+    return {
+        color: COLORS.grass,
+        material: MATERIALS.grass
+    };
+}
+
+function getBlockMaterial(x, y, z, data, h, oreMap) {
+    const ore = oreMap.get(key(x, y, z));
+
+    if (ore) {
+        return {
+            color: ore.color,
+            material: MATERIALS[ore.name],
+            isOre: true
+        };
+    }
+
+    const top = data.heights[x][z];
+    const depth = top - y;
+    const surface = getSurfaceType(x, z, data, h);
+
+    if (depth === 0) {
+        return {
+            ...surface,
+            isOre: false
+        };
+    }
+
+    if (depth <= 4) {
+        if (
+            surface.material === MATERIALS.grass ||
+            surface.material === MATERIALS.dirt
+        ) {
+            return {
+                color: COLORS.dirt,
+                material: MATERIALS.dirt,
+                isOre: false
+            };
+        }
+    }
+
+    if (y === 0) {
+        return {
+            color: COLORS.bedrock,
+            material: MATERIALS.stone,
+            isOre: false
+        };
+    }
+
+    return {
+        color: COLORS.stone,
+        material: MATERIALS.stone,
+        isOre: false
+    };
+}
+
+// =========================================================
+// BUILD FINAL BLOCK MAP
+// =========================================================
+
+function buildBlocks(
+    w, h, d,
+    solid,
+    data,
+    oreMap,
+    hollow
+) {
+    const map = new Map();
+
+    for (let x = 0; x < w; x++) {
+        for (let z = 0; z < d; z++) {
+
+            const top = data.heights[x][z];
+
+            for (let y = 0; y <= top; y++) {
+
+                if (!isSolid(solid, x, y, z, w, h, d)) {
+                    continue;
+                }
+
+                const exposed = isExposed(
+                    x, y, z, solid, w, h, d
+                );
+
+                const ore = oreMap.get(key(x, y, z));
+
+                // Only discard enclosed ordinary terrain.
+                // Keep ore deposits, even when surrounded.
+                if (hollow && !exposed && !ore) {
+                    continue;
+                }
+
+                const block = getBlockMaterial(
+                    x, y, z, data, h, oreMap
+                );
+
+                addBlock(map, makeBlock(
+                    x, y, z,
+                    block.color,
+                    block.material,
+                    {
+                        isOre: block.isOre
+                    }
+                ));
+            }
+
+            // Water occupies the local water level.
+            // Water is always a non-colliding block.
+            const waterTop = data.riverLevels[x][z];
+
             if (top < waterTop) {
                 for (let y = top + 1; y <= waterTop; y++) {
+                    if (y >= h) continue;
+
                     addBlock(map, {
                         code: "{",
                         x, y, z,
                         color: COLORS.water,
-                        material: MATERIAL.water,
+                        material: MATERIALS.water,
                         isTree: false,
                         isOre: false,
                         isWater: true
@@ -465,287 +871,43 @@ function generateBaseTerrain(w, h, d, map, heights) {
             }
         }
     }
+
+    return map;
 }
 
-// --------------------------------------------
-// CAVES
-// --------------------------------------------
-
-function carveCaves(w, h, d, map) {
-    const cfg = CONFIG.caves;
-
-    for (let x = 1; x < w - 1; x++) {
-        for (let z = 1; z < d - 1; z++) {
-
-            const surface = getHeight(x, z, h);
-
-            for (let y = cfg.minDepth; y < surface - 2; y++) {
-
-                if (y / h > cfg.maxDepth) continue;
-
-                const n = noise3D(
-                    x * cfg.scale,
-                    y * cfg.scale,
-                    z * cfg.scale
-                );
-
-                // Additional stretched noise creates
-                // connected tunnel-like formations.
-                const tunnel = noise3D(
-                    x * cfg.scale * 1.5 + 80,
-                    y * cfg.scale * 0.7,
-                    z * cfg.scale * 1.5 + 80
-                );
-
-                if (
-                    n > cfg.threshold &&
-                    tunnel > 0.37
-                ) {
-                    removeBlock(map, x, y, z);
-                }
-            }
-        }
-    }
-}
-
-// --------------------------------------------
-// OUTSIDE CAVE ENTRANCES
-// --------------------------------------------
-
-function carveEntranceTunnel(map, w, h, d, side, start, seedOffset) {
-    const cfg = CONFIG.entrances;
-
-    const radius = cfg.radius;
-    const length = cfg.length;
-
-    const verticalOffset = Math.floor(
-        hash2D(start + seedOffset, seedOffset + 91) * 5
-    );
-
-    let startX, startZ, dirX, dirZ;
-
-    if (side === 0) {
-        startX = 0;
-        startZ = start;
-        dirX = 1;
-        dirZ = 0;
-    } else if (side === 1) {
-        startX = w - 1;
-        startZ = start;
-        dirX = -1;
-        dirZ = 0;
-    } else if (side === 2) {
-        startX = start;
-        startZ = 0;
-        dirX = 0;
-        dirZ = 1;
-    } else {
-        startX = start;
-        startZ = d - 1;
-        dirX = 0;
-        dirZ = -1;
-    }
-
-    const surface = getHeight(startX, startZ, h);
-    const centerY = Math.max(
-        5,
-        Math.min(surface - 3, Math.floor(surface * 0.55) + verticalOffset)
-    );
-
-    for (let step = 0; step < length; step++) {
-        const cx = startX + dirX * step;
-        const cz = startZ + dirZ * step;
-
-        const cy = centerY + Math.floor(
-            Math.sin(step * 0.3 + seedOffset) * 1.5
-        );
-
-        const currentRadius = radius + Math.sin(step * 0.4) * 0.5;
-
-        for (let dx = -currentRadius; dx <= currentRadius; dx++) {
-            for (let dy = -currentRadius; dy <= currentRadius; dy++) {
-                for (let dz = -currentRadius; dz <= currentRadius; dz++) {
-
-                    const nx = cx + dx;
-                    const ny = cy + dy;
-                    const nz = cz + dz;
-
-                    if (
-                        nx < 0 || ny < 1 || nz < 0 ||
-                        nx >= w || ny >= h || nz >= d
-                    ) continue;
-
-                    if (
-                        dx * dx + dy * dy + dz * dz <=
-                        currentRadius * currentRadius
-                    ) {
-                        removeBlock(map, nx, ny, nz);
-                    }
-                }
-            }
-        }
-    }
-}
-
-function generateCaveEntrances(w, h, d, map) {
-    const spacing = CONFIG.entrances.spacing;
-
-    for (let side = 0; side < 4; side++) {
-        const max = side < 2 ? d : w;
-
-        for (
-            let position = spacing;
-            position < max - spacing;
-            position += spacing
-        ) {
-            if (hash2D(position, side * 71 + 13) > 0.72) {
-                continue;
-            }
-
-            carveEntranceTunnel(
-                map, w, h, d,
-                side,
-                position,
-                side * 137 + position
-            );
-        }
-    }
-}
-
-// --------------------------------------------
-// ORE GENERATION
-// --------------------------------------------
-
-function generateOres(w, h, d, map) {
-    for (const ore of CONFIG.ores) {
-
-        for (let x = 1; x < w - 1; x++) {
-            for (let z = 1; z < d - 1; z++) {
-
-                const surface = getHeight(x, z, h);
-
-                if (hash2D(
-                    x * 13 + ore.minY,
-                    z * 17 + ore.maxDepth * 100
-                ) > ore.chance) continue;
-
-                const maxY = Math.min(
-                    surface - 5,
-                    Math.floor(h * ore.maxDepth)
-                );
-
-                if (maxY <= ore.minY) continue;
-
-                let y = ore.minY + Math.floor(
-                    hash2D(x * 7 + 31, z * 11 + 53) *
-                    (maxY - ore.minY)
-                );
-
-                const size = ore.size[0] + Math.floor(
-                    hash2D(x * 19, z * 23) *
-                    (ore.size[1] - ore.size[0] + 1)
-                );
-
-                let vx = x;
-                let vy = y;
-                let vz = z;
-
-                for (let i = 0; i < size; i++) {
-
-                    const key = blockKey(vx, vy, vz);
-                    const block = map.get(key);
-
-                    if (
-                        block &&
-                        block.material === MATERIAL.stone &&
-                        block.code === "G"
-                    ) {
-                        block.color = ore.color;
-                        block.material = MATERIAL.ore;
-                        block.isOre = true;
-                    }
-
-                    const dir = Math.floor(
-                        randomAt(vx * 3 + i, vy * 7, vz * 5 + i) * 6
-                    );
-
-                    if (dir === 0) vx++;
-                    if (dir === 1) vx--;
-                    if (dir === 2) vy++;
-                    if (dir === 3) vy--;
-                    if (dir === 4) vz++;
-                    if (dir === 5) vz--;
-
-                    vx = Math.max(1, Math.min(w - 2, vx));
-                    vy = Math.max(1, Math.min(maxY, vy));
-                    vz = Math.max(1, Math.min(d - 2, vz));
-                }
-            }
-        }
-    }
-}
-
-// --------------------------------------------
+// =========================================================
 // TREES
-// All parts use ordinary G blocks.
-// --------------------------------------------
+// Every tree part uses normal G blocks.
+// =========================================================
 
-function canPlaceTree(map, x, z, w, d, heights, h) {
-    if (
-        x < 3 || z < 3 ||
-        x >= w - 3 || z >= d - 3
-    ) return false;
-
-    const ground = heights[x * d + z];
-
-    if (ground < h * 0.28) return false;
-    if (ground > h * 0.65) return false;
-
-    const surface = map.get(blockKey(x, ground, z));
-
-    if (!surface) return false;
-
-    if (
-        surface.material !== MATERIAL.grass
-    ) return false;
-
-    // Avoid trees underwater and on steep slopes.
-    for (const [dx, dz] of [
-        [1, 0], [-1, 0], [0, 1], [0, -1]
-    ]) {
-        const neighbor = heights[
-            (x + dx) * d + z + dz
-        ];
-
-        if (Math.abs(neighbor - ground) > 2) return false;
-    }
-
-    return true;
-}
-
-function placeTree(map, x, z, ground, w, h, d) {
-    const treeHeight = CONFIG.trees.minHeight +
+function placeTree(map, x, z, groundY, w, h, d) {
+    const treeHeight =
+        CONFIG.trees.minHeight +
         Math.floor(
             hash2D(x * 13 + 5, z * 17 + 7) *
-            (CONFIG.trees.maxHeight - CONFIG.trees.minHeight + 1)
+            (
+                CONFIG.trees.maxHeight -
+                CONFIG.trees.minHeight + 1
+            )
         );
 
-    const trunkTop = ground + treeHeight;
+    const trunkTop = groundY + treeHeight;
 
-    // Trunk: ordinary blocks.
-    for (let y = ground + 1; y <= trunkTop; y++) {
+    if (trunkTop + 4 >= h) return;
+
+    // Trunk.
+    for (let y = groundY + 1; y <= trunkTop; y++) {
         addBlock(map, makeBlock(
             x, y, z,
             COLORS.wood,
-            MATERIAL.wood,
+            MATERIALS.wood,
             { isTree: true }
         ));
     }
 
-    // Main canopy.
+    // Canopy.
     for (let layer = 0; layer < 4; layer++) {
-
-        const radius = layer === 3 ? 1 : (layer === 2 ? 2 : 2);
+        const radius = layer === 3 ? 1 : 2;
         const y = trunkTop - 1 + layer;
 
         for (let dx = -radius; dx <= radius; dx++) {
@@ -754,7 +916,10 @@ function placeTree(map, x, z, ground, w, h, d) {
                 if (
                     Math.abs(dx) === radius &&
                     Math.abs(dz) === radius &&
-                    hash2D(x + dx * 31 + layer, z + dz * 17) < 0.4
+                    hash2D(
+                        x + dx * 31 + layer,
+                        z + dz * 17
+                    ) < 0.4
                 ) continue;
 
                 const nx = x + dx;
@@ -766,22 +931,32 @@ function placeTree(map, x, z, ground, w, h, d) {
                     y >= h
                 ) continue;
 
-                const key = blockKey(nx, y, nz);
+                const position = key(nx, y, nz);
 
-                if (!map.has(key)) {
+                if (!map.has(position)) {
                     addBlock(map, makeBlock(
                         nx, y, nz,
                         COLORS.leaves,
-                        MATERIAL.leaves,
+                        MATERIALS.leaves,
                         { isTree: true }
                     ));
                 }
             }
         }
     }
+
+    // Top leaf.
+    if (!map.has(key(x, trunkTop + 3, z))) {
+        addBlock(map, makeBlock(
+            x, trunkTop + 3, z,
+            COLORS.leaves,
+            MATERIALS.leaves,
+            { isTree: true }
+        ));
+    }
 }
 
-function generateTrees(w, h, d, map, heights) {
+function generateTrees(map, w, h, d, data) {
     for (let x = 3; x < w - 3; x++) {
         for (let z = 3; z < d - 3; z++) {
 
@@ -790,160 +965,143 @@ function generateTrees(w, h, d, map, heights) {
                 CONFIG.trees.density
             ) continue;
 
-            if (!canPlaceTree(map, x, z, w, d, heights, h)) {
-                continue;
+            const groundY = data.heights[x][z];
+
+            const surface = getBlock(
+                map, x, groundY, z
+            );
+
+            if (!surface) continue;
+
+            if (
+                surface.material !== MATERIALS.grass
+            ) continue;
+
+            if (groundY < h * 0.25) continue;
+
+            let steep = false;
+
+            for (const [dx, dz] of [
+                [1, 0], [-1, 0], [0, 1], [0, -1]
+            ]) {
+                if (
+                    Math.abs(
+                        data.heights[x + dx][z + dz] -
+                        groundY
+                    ) > 2
+                ) {
+                    steep = true;
+                    break;
+                }
             }
 
+            if (steep) continue;
+
             placeTree(
-                map,
-                x, z,
-                heights[x * d + z],
+                map, x, z, groundY,
                 w, h, d
             );
         }
     }
 }
 
-// --------------------------------------------
-// HOLLOW TERRAIN
-// Removes fully enclosed interior blocks.
-// Leaves a shell while preserving caves,
-// water, ores and trees.
-// --------------------------------------------
-
-function hollowTerrain(map) {
-    const toRemove = [];
-
-    for (const [key, b] of map) {
-
-        if (
-            b.isTree ||
-            b.isOre ||
-            b.isWater
-        ) continue;
-
-        let enclosed = true;
-
-        for (const [dx, dy, dz] of [
-            [1, 0, 0],
-            [-1, 0, 0],
-            [0, 1, 0],
-            [0, -1, 0],
-            [0, 0, 1],
-            [0, 0, -1]
-        ]) {
-            if (!map.has(blockKey(
-                b.x + dx,
-                b.y + dy,
-                b.z + dz
-            ))) {
-                enclosed = false;
-                break;
-            }
-        }
-
-        if (enclosed) toRemove.push(key);
-    }
-
-    for (const key of toRemove) {
-        map.delete(key);
-    }
-}
-
-// --------------------------------------------
+// =========================================================
 // BEAM OPTIMIZATION
-// --------------------------------------------
+// =========================================================
 
 function applyBeams(blocks, map) {
     const used = new Set();
     const result = [];
 
-    const dirs = [
+    const directions = [
         { dx: 1, dy: 0, dz: 0, name: "PLUS_X" },
         { dx: 0, dy: 1, dz: 0, name: "PLUS_Y" },
         { dx: 0, dy: 0, dz: 1, name: "PLUS_Z" }
     ];
 
-    for (const b of blocks) {
-        const k = blockKey(b.x, b.y, b.z);
+    for (const block of blocks) {
+        const startKey = key(
+            block.x, block.y, block.z
+        );
 
-        if (used.has(k)) continue;
+        if (used.has(startKey)) continue;
 
         if (
-            b.isTree ||
-            b.isOre ||
-            b.isWater
+            block.isTree ||
+            block.isOre ||
+            block.isWater
         ) {
-            used.add(k);
-            result.push(b);
+            used.add(startKey);
+            result.push(block);
             continue;
         }
 
-        let bestLen = 1;
-        let bestDir = null;
+        let bestLength = 1;
+        let bestDirection = null;
 
-        for (const dir of dirs) {
-            let len = 1;
+        for (const direction of directions) {
+            let length = 1;
 
-            while (len < 8) {
-                const nx = b.x + dir.dx * len;
-                const ny = b.y + dir.dy * len;
-                const nz = b.z + dir.dz * len;
+            while (length < 8) {
+                const nx = block.x + direction.dx * length;
+                const ny = block.y + direction.dy * length;
+                const nz = block.z + direction.dz * length;
 
-                const nk = blockKey(nx, ny, nz);
-                const target = map.get(nk);
+                const nextKey = key(nx, ny, nz);
+                const next = map.get(nextKey);
 
                 if (
-                    !target ||
-                    used.has(nk) ||
-                    target.isTree ||
-                    target.isOre ||
-                    target.isWater ||
-                    target.material !== b.material ||
-                    target.color.join() !== b.color.join()
+                    !next ||
+                    used.has(nextKey) ||
+                    next.isTree ||
+                    next.isOre ||
+                    next.isWater ||
+                    next.material !== block.material ||
+                    next.color.join() !== block.color.join()
                 ) break;
 
-                len++;
+                length++;
             }
 
-            if (len > bestLen) {
-                bestLen = len;
-                bestDir = dir;
+            if (length > bestLength) {
+                bestLength = length;
+                bestDirection = direction;
             }
         }
 
-        if (bestLen >= 2 && bestDir) {
-            for (let i = 0; i < bestLen; i++) {
-                used.add(blockKey(
-                    b.x + bestDir.dx * i,
-                    b.y + bestDir.dy * i,
-                    b.z + bestDir.dz * i
+        if (bestLength >= 2 && bestDirection) {
+            for (let i = 0; i < bestLength; i++) {
+                used.add(key(
+                    block.x + bestDirection.dx * i,
+                    block.y + bestDirection.dy * i,
+                    block.z + bestDirection.dz * i
                 ));
             }
 
             result.push({
-                ...b,
-                beamLen: bestLen,
-                dirName: bestDir.name
+                ...block,
+                beamLen: bestLength,
+                dirName: bestDirection.name
             });
         } else {
-            used.add(k);
-            result.push(b);
+            used.add(startKey);
+            result.push(block);
         }
     }
 
     return result;
 }
 
-// --------------------------------------------
+// =========================================================
 // DOM HELPERS
-// --------------------------------------------
+// =========================================================
 
 function getElement(...ids) {
     for (const id of ids) {
-        const el = document.getElementById(id);
-        if (el) return el;
+        const element = document.getElementById(id);
+        if (element) return element;
     }
+
     return null;
 }
 
@@ -952,23 +1110,28 @@ function getChecked(...ids) {
 }
 
 function getNumber(id, fallback, min, max) {
-    const el = document.getElementById(id);
-    const value = Number(el?.value);
+    const element = document.getElementById(id);
+    const value = Number(element?.value);
 
     if (!Number.isFinite(value)) return fallback;
 
-    return Math.max(min, Math.min(max, Math.floor(value)));
+    return Math.max(
+        min,
+        Math.min(max, Math.floor(value))
+    );
 }
 
-// --------------------------------------------
+// =========================================================
 // MAIN GENERATOR
-// --------------------------------------------
+// =========================================================
+
+let currentSaveString = "";
 
 function generateTerrain() {
     try {
-        const seedInput = getElement("seedInput");
+        const seedElement = getElement("seedInput");
 
-        const seed = Number(seedInput?.value || 0);
+        const seed = Number(seedElement?.value || 0);
 
         if (!Number.isFinite(seed)) {
             throw new Error("Invalid seed");
@@ -976,87 +1139,145 @@ function generateTerrain() {
 
         setSeed(seed);
 
-        const w = getNumber("width", 128, 8, 256);
+        const w = getNumber("width", 64, 8, 256);
         const h = getNumber("height", 64, 16, 256);
-        const d = getNumber("depth", 128, 8, 256);
+        const d = getNumber("depth", 64, 8, 256);
 
-        const useColors = getChecked("colorToggle", "colorsToggle", "useColors");
-        const useMaterials = getChecked("materialToggle", "materialsToggle", "useMaterials");
         const useBeams = getChecked("beamToggle");
+
         const isHollow = getChecked("hollowToggle");
-        const useCaves = getChecked("cavesToggle", "generateCavesToggle", "generateCaves");
 
-        const map = new Map();
+        const useCaves = getChecked(
+            "cavesToggle",
+            "generateCavesToggle",
+            "generateCaves"
+        );
 
-        const heights = new Int16Array(w * d);
+        const useColors = getChecked(
+            "colorToggle",
+            "colorsToggle",
+            "useColors"
+        );
 
-        // 1. Generate terrain and water.
-        generateBaseTerrain(w, h, d, map, heights);
+        const useMaterials = getChecked(
+            "materialToggle",
+            "materialsToggle",
+            "useMaterials"
+        );
 
-        // 2. Generate caves.
+        console.time("Terrain generation");
+
+        // PASS 1: Height and river information.
+        const data = generateHeightData(w, h, d);
+
+        // PASS 2: Complete solid terrain occupancy.
+        const solid = createSolid(w, h, d);
+
+        generateSolidTerrain(
+            w, h, d,
+            solid,
+            data
+        );
+
+        // PASS 3: Carve caves BEFORE hollow detection.
         if (useCaves) {
-            carveCaves(w, h, d, map);
-            generateCaveEntrances(w, h, d, map);
+            carveCaves(
+                w, h, d,
+                solid,
+                data.heights
+            );
+
+            generateCaveEntrances(
+                w, h, d,
+                solid,
+                data.heights
+            );
         }
 
-        // 3. Generate ores inside stone.
-        generateOres(w, h, d, map);
+        // PASS 4: Generate ore locations.
+        const oreMap = new Map();
 
-        // 4. Generate trees.
-        generateTrees(w, h, d, map, heights);
+        generateOres(
+            w, h, d,
+            solid,
+            data.heights,
+            oreMap
+        );
 
-        // 5. Hollow terrain optimization.
-        if (isHollow) {
-            hollowTerrain(map);
-        }
+        // PASS 5: Build blocks.
+        // Hollow detection now has access to every
+        // neighbouring occupancy value.
+        const blockMap = buildBlocks(
+            w, h, d,
+            solid,
+            data,
+            oreMap,
+            isHollow
+        );
 
-        // 6. Prepare blocks.
-        let finalBlocks = Array.from(map.values());
+        // PASS 6: Trees.
+        generateTrees(
+            blockMap,
+            w, h, d,
+            data
+        );
 
-        // 7. Beam optimization.
+        // PASS 7: Convert to an array.
+        let finalBlocks = Array.from(
+            blockMap.values()
+        );
+
+        // PASS 8: Optional beams.
         if (useBeams) {
-            finalBlocks = applyBeams(finalBlocks, map);
+            finalBlocks = applyBeams(
+                finalBlocks,
+                blockMap
+            );
         }
 
-        // 8. Encode save string.
-        currentSaveString = finalBlocks.map(b => {
-
+        // PASS 9: Encode.
+        currentSaveString = finalBlocks.map(block => {
             const color = useColors
-                ? b.color
+                ? block.color
                 : COLORS.default;
 
             const material = useMaterials
-                ? b.material
+                ? block.material
                 : "";
 
-            if (b.beamLen) {
+            if (block.beamLen) {
                 return Encoder.encodeBeam(
-                    b.beamLen,
-                    b.x,
-                    b.y,
-                    b.z,
+                    block.beamLen,
+                    block.x,
+                    block.y,
+                    block.z,
                     color,
                     material,
-                    b.dirName
+                    block.dirName
                 );
             }
 
             return Encoder.encodeBlock(
-                b.code,
-                b.x,
-                b.y,
-                b.z,
+                block.code,
+                block.x,
+                block.y,
+                block.z,
                 color,
                 material
             );
-
         }).join(";");
 
-        const output = getElement("saveStringOutput", "output");
+        // PASS 10: Output.
+        const output = getElement(
+            "saveStringOutput",
+            "output"
+        );
 
         if (output) {
             output.value = currentSaveString;
         }
+
+        console.timeEnd("Terrain generation");
 
         console.log("Terrain generated:", {
             seed,
@@ -1064,26 +1285,38 @@ function generateTerrain() {
             height: h,
             depth: d,
             blocks: finalBlocks.length,
-            caves: useCaves,
             hollow: isHollow,
+            caves: useCaves,
+            ores: oreMap.size,
+            trees: finalBlocks.filter(b => b.isTree).length,
             beams: useBeams
         });
 
         return finalBlocks.length;
 
     } catch (error) {
-        console.error("Terrain generation failed:", error);
-        alert("Terrain generation failed: " + error.message);
+        console.error(
+            "Terrain generation failed:",
+            error
+        );
+
+        alert(
+            "Terrain generation failed: " +
+            error.message
+        );
+
+        return 0;
     }
 }
 
-// --------------------------------------------
+// =========================================================
 // DOWNLOAD
-// --------------------------------------------
+// =========================================================
 
 function downloadSaveString() {
     if (!currentSaveString) {
-        return alert("Generate terrain first!");
+        alert("Generate terrain first!");
+        return;
     }
 
     const blob = new Blob(
@@ -1101,12 +1334,14 @@ function downloadSaveString() {
     a.click();
     a.remove();
 
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setTimeout(() => {
+        URL.revokeObjectURL(url);
+    }, 1000);
 }
 
-// --------------------------------------------
-// GLOBAL ACCESS FOR HTML BUTTONS
-// --------------------------------------------
+// =========================================================
+// GLOBAL HTML BUTTON ACCESS
+// =========================================================
 
 window.generateTerrain = generateTerrain;
 window.downloadSaveString = downloadSaveString;
